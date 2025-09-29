@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pedido de Salgados</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="pedido.js"></script>
+<style>
+  body {font-family:'Roboto',sans-serif;margin:0;padding:20px;display:flex;justify-content:center;transition:background 0.3s,color 0.3s;}
+  body.light{background:#f8f9fa;color:#333;}
+  body.dark{background:#222;color:#eee;}
+  .container{background:#fff;border-radius:12px;padding:25px;max-width:600px;width:100%;box-shadow:0 4px 12px rgba(0,0,0,0.1);transition:background 0.3s,color 0.3s;}
+  body.dark .container{background:#333;color:#eee;}
+  h1{text-align:center;margin-bottom:20px;} h2{margin-top:20px;}
+  .info{background:#e7f3e7;padding:10px 15px;border-radius:8px;margin-bottom:20px;text-align:center;}
+  body.dark .info{background:#444;color:#fff;}
+  .item{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;}
+  #summary{background:#f1f1f1;padding:12px;border-radius:8px;white-space:pre-wrap;font-size:15px;margin-top:10px;transition:background 0.3s;}
+  body.dark #summary{background:#555;}
+  button{padding:12px 20px;border:none;border-radius:8px;cursor:pointer;font-size:16px;transition:all 0.2s;width:100%;font-weight:500;}
+  #sendWa{background:#25d366;color:#fff;margin-top:15px;} #sendWa:hover{background:#1ebe5a;}
+  #clearHistory{background:#d9534f;color:#fff;margin-top:15px;} #clearHistory:hover{background:#c9302c;}
+  .form-field{margin-top:12px;} .form-field label{display:block;margin-bottom:5px;font-weight:500;}
+  .form-field input{width:100%;padding:10px;border-radius:6px;border:1px solid #ccc;font-size:15px;}
+  .qty-control{display:inline-flex;align-items:center;gap:5px;margin-left:10px;}
+  .qty-control input{width:50px;height:36px;text-align:center;border:1px solid #ccc;border-radius:6px;padding:0;font-size:16px;line-height:36px;box-sizing:border-box;appearance:none;-webkit-appearance:none;-moz-appearance:textfield;transition:transform 0.1s ease,background 0.2s ease;}
+  .qty-control input.animate{transform:scale(1.1);background:#e0ffe0;}
+  .qty-btn{background:#25d366;color:#fff;border:none;border-radius:6px;font-size:20px;width:36px;height:36px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;margin:0;}
+  .qty-btn:hover{background:#1ebe5a;}
+  @media(max-width:480px){.container{padding:15px;} h1{font-size:1.5rem;} h2{font-size:1.1rem;} .item{font-size:15px;} button{font-size:15px;padding:10px;} .qty-control input{width:40px;height:32px;font-size:14px;line-height:32px;} .qty-btn{width:32px;height:32px;font-size:18px;}}
+  #recentOrders{margin-top:10px;font-size:14px;} #recentOrders button{margin-top:3px; margin-right: 5px;margin-bottom: 3px;padding:6px 10px;width:auto;font-size:14px;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Pedido de Salgados</h1>
+  <p class="info">Seu pedido será enviado para o WhatsApp da vendedora:<br><strong id="vendorNumber"></strong></p>
+
+  <h2>Seus dados</h2>
+  <div class="form-field">
+    <label for="nomeCliente">Nome do Cliente *</label>
+    <input type="text" id="nomeCliente" placeholder="Digite seu nome" required>
+  </div>
+  <div class="form-field">
+    <label for="telCliente">Telefone do Cliente *</label>
+    <input type="tel" id="telCliente" placeholder="(84) 99999-9999" required>
+  </div>
+
+  <h2>Selecione os salgados</h2>
+  <div id="list"></div>
+
+  <h2>Resumo do pedido</h2>
+  <pre id="summary">Nenhum item selecionado</pre>
+
+  <button id="sendWa">Enviar pelo WhatsApp</button>
+  <button id="clearHistory">Limpar histórico</button>
+
+  <h2>Pedidos recentes</h2>
+  <div id="recentOrders"></div>
+</div>
+
+<script>
+const vendorPhone="5584988155540";
+document.getElementById('vendorNumber').innerText=vendorPhone;
+
+// Tema
+const hour = new Date().getHours();
+document.body.classList.add(hour>=18||hour<6?'dark':'light');
+
+// Máscara de telefone
+const telInput=document.getElementById("telCliente");
+telInput.addEventListener("input",()=>{let v=telInput.value.replace(/\D/g,""); if(v.length>11)v=v.slice(0,11); if(v.length>6)telInput.value=`(${v.slice(0,2)}) ${v.slice(2,7)}-${v.slice(7)}`; else if(v.length>2)telInput.value=`(${v.slice(0,2)}) ${v.slice(2)}`; else telInput.value=v;});
+
+// Render lista de salgados
+const listEl=document.getElementById('list');
+Pedido.getSalgados().forEach(s=>{
+  const div = document.createElement('div');
+  div.className='item';
+  div.innerHTML=`<span>${s.nome} — R$ ${s.preco.toFixed(2)}</span>
+  <div class="qty-control">
+    <button class="qty-btn" onclick="Pedido.changeQty(this,-1)">−</button>
+    <input type="number" min="0" value="0" data-name="${s.nome}" data-price="${s.preco}">
+    <button class="qty-btn" onclick="Pedido.changeQty(this,1)">+</button>
+  </div>`;
+  listEl.appendChild(div);
+});
+
+Pedido.renderSummary();
+renderRecentOrders();
+
+function renderRecentOrders(){
+  const recent=document.getElementById('recentOrders');
+  recent.innerHTML="";
+  const history=Pedido.getHistory().slice(-5).reverse();
+  history.forEach((h,i)=>{
+    const btn=document.createElement('button');
+    btn.textContent=`Pedido ${i+1}`;
+    btn.onclick=()=>{document.getElementById('summary').innerText=h.text;};
+    recent.appendChild(btn);
+  });
+}
+
+// Botões
+document.getElementById('sendWa').addEventListener('click',()=>{
+  const items=Pedido.getCart();
+  if(!items.length)return Swal.fire({icon:"error",title:"Ops...",text:"Escolha pelo menos um item.",confirmButtonText:"Ok"});
+  const nome=document.getElementById('nomeCliente').value.trim();
+  const tel=document.getElementById('telCliente').value.replace(/\D/g,'');
+  if(!nome||!tel)return Swal.fire({icon:"error",title:"Ops...",text:"Preencha Nome e Telefone.",confirmButtonText:"Ok"});
+  if(!Pedido.isValidPhone(tel)) return Swal.fire({icon:"error",title:"Ops...",text:"Telefone inválido.",confirmButtonText:"Ok"});
+
+  let msg=`Nome: ${nome}\nTelefone: ${tel}\n\nPedido de salgados:\n`;
+  items.forEach(i=>msg+=`${i.qty} x ${i.name} - R$ ${(i.qty*i.price).toFixed(2)}\n`);
+  msg+=`\nTotal: R$ ${items.reduce((acc,x)=>acc+x.qty*x.price,0).toFixed(2)}`;
+
+  Swal.fire({
+    title:"Confirmar envio",
+    html:`<pre>${msg}</pre>`,
+    showCancelButton:true,
+    confirmButtonText:"Enviar",
+    cancelButtonText:"Cancelar",
+    width:"600px"
+  }).then(result=>{
+    if(result.isConfirmed){
+      Pedido.saveOrder(msg);
+      window.open(`https://api.whatsapp.com/send?phone=${vendorPhone}&text=${encodeURIComponent(msg)}`,'_blank');
+      document.getElementById('nomeCliente').value='';
+      document.getElementById('telCliente').value='';
+      document.querySelectorAll('#list input[type=number]').forEach(i=>i.value=0);
+      Pedido.renderSummary();
+    }
+  });
+});
+
+document.getElementById('clearHistory').addEventListener('click',()=>{Swal.fire({title:"Tem certeza?",text:"Isso vai apagar todo o histórico!",icon:"warning",showCancelButton:true,confirmButtonColor:"#d33",cancelButtonColor:"#3085d6",confirmButtonText:"Sim, apagar",cancelButtonText:"Cancelar"}).then(result=>{if(result.isConfirmed){Pedido.clearHistory(); Swal.fire("Apagado!","O histórico foi limpo.","success");}})});
+</script>
+</body>
+</html>

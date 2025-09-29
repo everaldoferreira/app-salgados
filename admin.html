@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Painel Admin - Salgados</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="pedido.js"></script>
+<style>
+body {font-family:'Roboto',sans-serif;margin:0;padding:20px;display:flex;justify-content:center;transition:background 0.3s,color 0.3s;}
+body.light{background:#f8f9fa;color:#333;}
+body.dark{background:#222;color:#eee;}
+.container{background:#fff;border-radius:12px;padding:25px;max-width:800px;width:100%;box-shadow:0 4px 12px rgba(0,0,0,0.1);}
+body.dark .container{background:#333;color:#eee;}
+h1{text-align:center;margin-bottom:20px;}
+h2{margin-top:20px;}
+input[type=text], input[type=number]{width:100%;padding:8px;margin:4px 0;border-radius:6px;border:1px solid #ccc;font-size:14px;}
+button{padding:8px 12px;border:none;border-radius:6px;cursor:pointer;margin:2px;position:relative;z-index:1;}
+.btn-save{background:#25d366;color:#fff;} .btn-save:hover{background:#1ebe5a;}
+.btn-delete{background:#d9534f;color:#fff;} .btn-delete:hover{background:#c9302c;}
+table{width:100%;border-collapse:collapse;margin-top:15px;}
+th,td{border:1px solid #ccc;padding:8px;text-align:left;}
+th{background:#eee;}
+body.dark th{background:#444;}
+.salgado-row input{width:90%;}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Painel Admin - Salgados</h1>
+
+  <h2>Gerenciar Salgados</h2>
+  <table id="salgadosTable">
+    <thead><tr><th>Nome</th><th>Preço (R$)</th><th>Ações</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <button id="addSalgado" class="btn-save">Adicionar Salgado</button>
+
+  <h2>Histórico de Pedidos</h2>
+  <table id="historyTable">
+    <thead><tr><th>Data</th><th>Pedido</th><th>Ações</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <button id="clearAllHistory" class="btn-delete">Limpar Todo Histórico</button>
+</div>
+
+<script>
+const hour = new Date().getHours();
+document.body.classList.add(hour>=18||hour<6?'dark':'light');
+
+// -------------------
+// SALGADOS
+// -------------------
+function renderSalgados(){
+  const tbody = document.querySelector('#salgadosTable tbody');
+  tbody.innerHTML = "";
+  Pedido.getSalgados().forEach((s, i) => {
+    const tr = document.createElement('tr');
+    tr.className = "salgado-row";
+    tr.innerHTML = `
+      <td><input type="text" value="${s.nome}" placeholder="Nome do salgado" class="edit-name"></td>
+      <td><input type="number" min="0" step="0.01" value="${s.preco}" placeholder="Preço" class="edit-price"></td>
+      <td>
+        <button class="btn-save" data-index="${i}">Salvar</button>
+        <button class="btn-delete" data-index="${i}">Apagar</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+
+  document.querySelectorAll('.salgado-row .btn-save').forEach(btn => {
+    btn.onclick = (e) => {
+      const tr = e.currentTarget.closest('tr');
+      const nome = tr.querySelector('.edit-name').value.trim();
+      const preco = parseFloat(tr.querySelector('.edit-price').value);
+      if(!nome || isNaN(preco) || preco<0){
+        Swal.fire("Ops","Nome ou preço inválido","error");
+        return;
+      }
+      const idx = parseInt(btn.dataset.index);
+      const salgados = Pedido.getSalgados();
+      salgados[idx] = { nome, preco };
+      Pedido.saveSalgados(salgados);
+      Swal.fire("Salvo!","Salgado atualizado","success");
+      renderSalgados();
+    }
+  });
+
+  document.querySelectorAll('.salgado-row .btn-delete').forEach(btn => {
+    btn.onclick = () => {
+      const i = parseInt(btn.dataset.index);
+      Swal.fire({
+        title:"Apagar?",
+        text:"Deseja apagar este salgado?",
+        icon:"warning",
+        showCancelButton:true,
+        confirmButtonText:"Sim",
+        cancelButtonText:"Cancelar"
+      }).then(r => {
+        if(r.isConfirmed){
+          const salgados = Pedido.getSalgados();
+          salgados.splice(i,1);
+          Pedido.saveSalgados(salgados);
+          renderSalgados();
+          Swal.fire("Apagado!","Salgado removido","success");
+        }
+      });
+    }
+  });
+}
+
+// Adicionar salgado
+document.getElementById('addSalgado').onclick = () => {
+  const salgados = Pedido.getSalgados();
+  salgados.push({nome:"", preco:0});
+  Pedido.saveSalgados(salgados);
+  renderSalgados();
+};
+
+// HISTÓRICO
+function renderHistory(){
+  const tbody = document.querySelector('#historyTable tbody');
+  tbody.innerHTML = "";
+  const history = Pedido.getHistory().slice().reverse();
+  history.forEach((h,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${h.date}</td><td><pre>${h.text}</pre></td><td><button class="btn-delete" data-index="${i}">Apagar</button></td>`;
+    tbody.appendChild(tr);
+  });
+
+  document.querySelectorAll('#historyTable .btn-delete').forEach(btn=>{
+    btn.onclick=()=>{
+      const i=parseInt(btn.dataset.index);
+      const history = Pedido.getHistory();
+      history.splice(history.length-1-i,1);
+      localStorage.setItem('orders',JSON.stringify(history));
+      renderHistory();
+    };
+  });
+}
+
+// Limpar todo histórico
+document.getElementById('clearAllHistory').onclick = ()=>{
+  Swal.fire({
+    title:"Apagar tudo?",
+    text:"Deseja apagar todo o histórico?",
+    icon:"warning",
+    showCancelButton:true,
+    confirmButtonText:"Sim",
+    cancelButtonText:"Cancelar"
+  }).then(r=>{
+    if(r.isConfirmed){
+      Pedido.clearHistory();
+      renderHistory();
+    }
+  });
+};
+
+renderSalgados();
+renderHistory();
+</script>
+</body>
+</html>
